@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Add Squeeze to FlareStore</title>
+<meta name="description" content="Add Squeeze to FlareStore in one tap.">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+  :root { color-scheme: light dark; --blue: #1F66EE; --ink: #111114; --muted: #6B6B73; --card: #ffffff; --bg: #F2F3F7; --line: #E2E3E9; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #F4F4F6; --muted: #A0A0AA; --card: #1C1C1F; --bg: #0C0C0E; --line: #2C2C31; --blue: #4C8BFF; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--ink);
+         font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; padding: 32px 20px; }
+  main { width: 100%; max-width: 420px; text-align: center; }
+  .icon { width: 112px; height: 112px; border-radius: 26px; box-shadow: 0 12px 32px rgba(21, 82, 214, .28); }
+  h1 { font-size: 28px; line-height: 1.2; margin: 22px 0 8px; letter-spacing: -.01em; }
+  .lead { color: var(--muted); margin: 0 0 28px; }
+  .button { display: block; padding: 16px 20px; border-radius: 16px; background: var(--blue); color: #fff; font-weight: 600;
+            text-decoration: none; font-size: 18px; }
+  .button:active { opacity: .85; }
+  .card { margin-top: 28px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px; text-align: left; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; color: var(--muted); font-weight: 600; }
+  ol { margin: 0; padding-left: 22px; }
+  li + li { margin-top: 8px; }
+  .link { display: flex; gap: 8px; margin: 10px 0 2px; }
+  .link code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px;
+               background: var(--bg); border-radius: 10px; padding: 10px 12px; color: var(--muted); }
+  .copy { border: 0; border-radius: 10px; padding: 0 14px; background: var(--bg); color: var(--blue); font: inherit; font-size: 15px; font-weight: 600; }
+  .qr { display: none; }
+  .qr img { width: 200px; height: 200px; border-radius: 12px; background: #fff; padding: 10px; margin-top: 4px; }
+  .desktop .qr { display: block; text-align: center; }
+  .desktop .phone-only { display: none; }
+  footer { margin-top: 28px; font-size: 14px; color: var(--muted); }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <img class="icon" src="icon.png" alt="Squeeze">
+  <h1>Add Squeeze to FlareStore</h1>
+  <p class="lead phone-only">FlareStore should open and add Squeeze for you. Then find Squeeze there and tap Install.</p>
+
+  <a class="button phone-only" id="open" href="#">Open in FlareStore</a>
+
+  <section class="card qr">
+    <h2>On a computer?</h2>
+    <p style="margin:0 0 8px">Scan this with your iPhone camera.</p>
+    <img src="flarestore-qr.png" alt="QR code that opens this page on your iPhone">
+  </section>
+
+  <section class="card">
+    <h2>If FlareStore didn't open</h2>
+    <ol>
+      <li>Copy this link:
+        <div class="link"><code id="source"></code><button class="copy" id="copy" type="button">Copy</button></div>
+      </li>
+      <li>In FlareStore, add a new repository and paste the link.</li>
+      <li>Find Squeeze and tap Install.</li>
+    </ol>
+  </section>
+
+  <footer>Squeeze makes smaller copies of your photos and videos, right on your iPhone. <a href="https://github.com/dienp/squeeze">About Squeeze</a></footer>
+</main>
+<script>
+  const source = "https://github.com/dienp/squeeze/releases/latest/download/source.json";
+  const flare = "flarestore://addRepo=" + source;
+  document.getElementById("source").textContent = source;
+  document.getElementById("open").href = flare;
+
+  const copy = document.getElementById("copy");
+  copy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(source); copy.textContent = "Copied"; }
+    catch { getSelection().selectAllChildren(document.getElementById("source")); copy.textContent = "Select"; }
+    setTimeout(() => { copy.textContent = "Copy"; }, 2000);
+  });
+
+  const ua = navigator.userAgent;
+  const onPhone = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  if (onPhone) {
+    setTimeout(() => { location.href = flare; }, 400);
+  } else {
+    document.body.classList.add("desktop");
+  }
+</script>
+</body>
+</html>

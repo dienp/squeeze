@@ -1,77 +1,59 @@
-# Squeeze
+<p align="center">
+  <img src="docs/icon.png" width="120" alt="Squeeze app icon">
+</p>
 
-An iPhone app that makes smaller copies of your photos and videos, so you can free up space without losing what matters in them.
+<h1 align="center">Squeeze</h1>
 
-Everything happens on the phone. Nothing is uploaded.
+<p align="center">
+  <b>Free up space on your iPhone without deleting a single memory.</b><br>
+  Squeeze makes smaller copies of your biggest photos and videos.<br>
+  They look the same and take up far less room.
+</p>
 
-## What it does
+<p align="center">
+  <a href="https://dienp.github.io/squeeze/flarestore.html"><img src="docs/add-to-flarestore.svg" height="56" alt="Add to FlareStore"></a>
+</p>
 
-- Measures your library and shows where the space is, largest first.
-- Compresses photos to HEIC or JPEG, and videos to HEVC or H.264 on the hardware encoder. HDR stays HDR.
-- Compresses Live Photos too: the still is re-encoded and the motion is kept exactly as it is.
-- Keeps dates, places (unless you turn location off), camera details and favourites.
-- Shows a side-by-side preview on a real sample before you commit.
-- Swipe across items to select a run of them, like in Photos. A cloud mark shows which items are stored only in iCloud.
-- Keeps a copy only when it's at least 10% smaller.
-- Keeps working when you lock the phone or switch apps, with progress shown on the Lock Screen and in the Dynamic Island.
-- Leaves your originals alone until you choose to remove them. Removed originals go to Recently Deleted, where you can restore them for 30 days.
+<p align="center"><sub>Open this page on your iPhone and tap the button. On a computer, the button shows a code to scan with your phone.</sub></p>
 
-- **Slo-mo** videos are saved with the slow part built in, at up to 60 fps, so they play the same everywhere.
-- **RAW** photos are saved as HEIC (or JPEG); the RAW data stays with the original.
-- **Animated** images (GIF, animated PNG, animated HEIC) keep every frame, their timing and the loop count. With HEIC chosen they become animated HEIC; with JPEG chosen they stay GIF.
+---
 
-RAW and slo-mo can be turned off in Settings. Cinematic and spatial videos and Loop or Bounce effects are always skipped, because a plain copy would lose something.
+### Why you'll like it
 
-The presets keep each item's resolution and frame rate; only Max Savings scales down.
+📸 **Finds what's taking up space.** Your biggest photos and videos come first, with how much room you could get back.
 
-## Requirements
+👀 **See it before you decide.** Compare the original and the smaller copy side by side.
 
-- iOS 26 or later, iPhone
-- Xcode 27 to build
+🗓️ **Keeps what matters.** Dates, places, favourites, Live Photo motion and slow motion all come along.
 
-## Install and update
+🛟 **Your originals are safe.** Nothing is deleted until you say so. Even then, it waits in Recently Deleted for 30 days.
 
-Squeeze is installed with a sideloading app such as SideStore, AltStore or FlareStore, which signs it with your own Apple ID.
+🔒 **Private.** Everything happens on your iPhone. Nothing is uploaded, and there are no accounts or ads.
 
-1. Download `Squeeze.ipa` from the [latest release](https://github.com/dienp/squeeze/releases/latest) and open it in your sideloading app.
-2. To get updates there, add this source to the sideloading app (in FlareStore, add it as a repository):
-   `https://github.com/dienp/squeeze/releases/latest/download/source.json`
+### How to install
 
-Squeeze also checks that source about once a day (Settings › Updates, can be turned off) and shows a dot on the Settings button when a new version is out. Choosing Update hands the new version to SideStore or AltStore, which signs and installs it. For FlareStore and other apps, Update downloads the app file and opens the share sheet, so it can go to FlareStore directly or to Files for its Import button.
+1. Make sure you have **FlareStore** on your iPhone.
+2. Tap **Add to FlareStore** above. FlareStore opens and adds Squeeze.
+3. Find **Squeeze** in FlareStore and tap **Install**.
 
-### Releasing
+When a new version comes out, you'll see it in FlareStore, and Squeeze lets you know too.
 
-```bash
-scripts/release.sh 1.1.0 --notes "What changed"
-```
-
-The script builds an unsigned Release IPA, then creates the `v1.1.0` GitHub release with `Squeeze.ipa` and an updated `source.json`; earlier versions carry over from the previous source. Run it from a clean, pushed `main`. Add `--dry-run` to build both files into `build/release` without publishing. Debug builds can be pointed at a test source with `-SqueezeUpdateSource <url>`.
-
-## Building
-
-Open `Squeeze.xcodeproj`, choose your team under Signing & Capabilities, and run.
-
-The compression engine is a local Swift package, `Packages/SqueezeKit`, with its own tests:
-
-```bash
-cd Packages/SqueezeKit && swift test
-```
-
-### Build options
-
-- `SQUEEZE_PUBLIC_API_ONLY`: measures file sizes with documented PhotoKit calls only. By default Squeeze reads the sizes Photos already knows, which is instant but goes through a property that isn't in the public SDK. Add the flag to *Active Compilation Conditions* for App Store builds.
-- `-SqueezeDocumentedSizes YES` (launch argument): tries the documented path in a normal build.
-- `-SqueezeLogSizes YES` (launch argument, debug builds): logs every measured size.
-
-Debug builds can import test Live Photos, since the simulator can't take them: put `<name>.heic` or `<name>.jpg` with a matching `<name>.mov` in the app's `Documents/LiveImport` folder and relaunch. See `Squeeze/Debug/DebugImport.swift`.
-
-## Layout
+<details>
+<summary>Use SideStore or AltStore instead?</summary>
+<br>
+Add this source in the app, then install Squeeze from it:
 
 ```
-Packages/SqueezeKit/   compression engine (ImageIO, AVFoundation) and its tests
-Squeeze/App            app entry and theme
-Squeeze/Model          library, selection and batch state
-Squeeze/Services       PhotoKit, background work, storage and saved records
-Squeeze/Views          SwiftUI screens
-scripts/               release script and sideloading source generator
+https://github.com/dienp/squeeze/releases/latest/download/source.json
 ```
+
+Or download <b>Squeeze.ipa</b> from the <a href="https://github.com/dienp/squeeze/releases/latest">latest release</a> and open it in your app.
+</details>
+
+### Good to know
+
+- Works on iPhone with iOS 26 or later.
+- If a photo or video is already as small as it gets, Squeeze leaves it alone.
+- Cinematic and spatial videos are skipped, because a copy would lose their special effects.
+
+<p align="center"><sub>Building Squeeze yourself? See <a href="DEVELOPING.md">DEVELOPING.md</a>.</sub></p>
