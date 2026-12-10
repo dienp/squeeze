@@ -11,6 +11,11 @@
 </p>
 
 <p align="center">
+  🪶 <b>The app itself is tiny: about 1.5 MB, smaller than a single photo.</b><br>
+  <sub>Under 1 MB to download. It won't use up the space it frees.</sub>
+</p>
+
+<p align="center">
   <a href="https://dienp.github.io/squeeze/flarestore.html"><img src="docs/add-to-flarestore.svg" height="56" alt="Add to FlareStore"></a>
 </p>
 
@@ -19,6 +24,8 @@
 ---
 
 ### Why you'll like it
+
+🪶 **Barely there.** Most apps take hundreds of megabytes. Squeeze takes about 1.5 MB, less than one photo from your camera.
 
 📸 **Finds what's taking up space.** Your biggest photos and videos come first, with how much room you could get back.
 
