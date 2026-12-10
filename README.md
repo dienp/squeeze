@@ -31,13 +31,13 @@ The presets keep each item's resolution and frame rate; only Max Savings scales 
 
 ## Install and update
 
-Squeeze is installed with a sideloading app such as SideStore or AltStore, which signs it with your own Apple ID.
+Squeeze is installed with a sideloading app such as SideStore, AltStore or FlareStore, which signs it with your own Apple ID.
 
 1. Download `Squeeze.ipa` from the [latest release](https://github.com/dienp/squeeze/releases/latest) and open it in your sideloading app.
-2. To get updates there, add this source to the sideloading app:
+2. To get updates there, add this source to the sideloading app (in FlareStore, add it as a repository):
    `https://github.com/dienp/squeeze/releases/latest/download/source.json`
 
-Squeeze also checks that source about once a day (Settings › Updates, can be turned off) and shows a dot on the Settings button when a new version is out. Choosing Update hands the new version to SideStore or AltStore, which signs and installs it.
+Squeeze also checks that source about once a day (Settings › Updates, can be turned off) and shows a dot on the Settings button when a new version is out. Choosing Update hands the new version to SideStore or AltStore, which signs and installs it. For FlareStore and other apps, Update downloads the app file and opens the share sheet, so it can go to FlareStore directly or to Files for its Import button.
 
 ### Releasing
 

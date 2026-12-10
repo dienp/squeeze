@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the sideloading source (AltStore format, also read by SideStore and Feather).
+"""Writes the sideloading source (AltStore format, also read by SideStore, FlareStore and Feather).
 
 The newest version goes first; earlier versions are carried over from the previous
 source, so the sideloading app can show history and offer older builds.
@@ -50,6 +50,7 @@ privacy = {k: v for k, v in info.items() if k.startswith("NS") and k.endswith("U
 source = {
     "name": "Squeeze",
     "identifier": f"io.github.{owner.lower()}.squeeze",
+    "sourceURL": f"https://github.com/{repo}/releases/latest/download/source.json",
     "subtitle": "Compress photos and videos on iPhone",
     "website": f"https://github.com/{repo}",
     "iconURL": icon,

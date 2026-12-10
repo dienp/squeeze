@@ -7,6 +7,8 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var missingApp: String?
+    @State private var fetchingAppFile = false
+    @State private var appFileFailed: String?
     @State private var freeUpDone = false
     @State private var errorText: String?
 
@@ -149,10 +151,17 @@ struct SettingsView: View {
                     ForEach(Sideloader.allCases) { app in
                         Button("Update in \(app.name)") { open(app.install(update.downloadURL), in: app) }
                     }
-                    Button("Download the App File") { openURL(update.downloadURL) }
+                    Button("Update in FlareStore or Another App…") { Task { await shareAppFile(update) } }
                 } label: {
-                    Text("Update…")
+                    HStack {
+                        Text("Update…")
+                        if fetchingAppFile {
+                            Spacer()
+                            ProgressView()
+                        }
+                    }
                 }
+                .disabled(fetchingAppFile)
             } else {
                 Button {
                     Task { await updates.check() }
@@ -184,12 +193,29 @@ struct SettingsView: View {
         } header: {
             Text("Updates")
         } footer: {
-            Text("Your sideloading app signs and installs each new version. Add the Squeeze source to it to see updates there too.")
+            Text("Your sideloading app signs and installs each new version. Add the Squeeze source to it to see updates there too. For FlareStore, copy the source link and add it there as a repository.")
         }
         .alert("\(missingApp ?? "") Isn't Installed", isPresented: Binding(get: { missingApp != nil }, set: { if !$0 { missingApp = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Choose the sideloading app you use, or download the app file and open it there.")
+            Text("Choose the sideloading app you use, or Update in FlareStore or Another App to share the app file.")
+        }
+        .alert("Couldn't Download Squeeze \(appFileFailed ?? "")", isPresented: Binding(get: { appFileFailed != nil }, set: { if !$0 { appFileFailed = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Check your connection and try again.")
+        }
+    }
+
+    /// FlareStore and similar apps take the app file itself: it's downloaded, then offered in
+    /// the share sheet, where it can go straight to the app or to Files for its Import button.
+    private func shareAppFile(_ update: AvailableUpdate) async {
+        fetchingAppFile = true
+        defer { fetchingAppFile = false }
+        do {
+            ShareSheet.present(try await Updates.downloadAppFile(update))
+        } catch {
+            appFileFailed = update.version
         }
     }
 
@@ -271,5 +297,19 @@ private struct HelpPage: View {
             .padding(.vertical, 4)
         }
         .navigationTitle("Help & FAQ")
+    }
+}
+
+/// The system share sheet, shown over whatever is on screen (a share sheet hosted inside a
+/// SwiftUI sheet takes that sheet down with it).
+private enum ShareSheet {
+    static func present(_ file: URL) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
+              var top = scene.keyWindow?.rootViewController else { return }
+        while let presented = top.presentedViewController, !presented.isBeingDismissed { top = presented }
+        let controller = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        controller.popoverPresentationController?.sourceView = top.view
+        top.present(controller, animated: true)
     }
 }

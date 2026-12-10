@@ -65,6 +65,21 @@ final class Updates {
         }
     }
 
+    /// Downloads the new version's app file, for sideloading apps that open files rather than
+    /// links (FlareStore imports it from the share sheet or from Files).
+    @concurrent nonisolated static func downloadAppFile(_ update: AvailableUpdate) async throws -> URL {
+        let (download, response) = try await URLSession.shared.download(from: update.downloadURL)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw URLError(.badServerResponse)
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Updates", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("Squeeze-\(update.version).ipa")
+        try? FileManager.default.removeItem(at: file)
+        try FileManager.default.moveItem(at: download, to: file)
+        return file
+    }
+
     // MARK: Source
 
     @concurrent nonisolated static func fetch(_ url: URL) async throws -> AvailableUpdate? {
