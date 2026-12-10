@@ -48,6 +48,17 @@ xcodebuild archive -quiet \
 app="$out/Squeeze.xcarchive/Products/Applications/Squeeze.app"
 mkdir -p "$out/ipa/Payload"
 cp -R "$app" "$out/ipa/Payload/"
+
+# Xcode stores the app's icon files in Apple's own PNG variant (CgBI) and only at @2x.
+# Sideloading apps read these files to show the app, and several can't decode CgBI, so
+# they show no icon. Write standard PNGs, with the @3x size too. The IPA is unsigned, so
+# changing files here breaks nothing; the sideloading app signs it as it is.
+icon_source="Squeeze/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+bundle="$out/ipa/Payload/Squeeze.app"
+for spec in "AppIcon60x60@2x.png 120" "AppIcon60x60@3x.png 180" "AppIcon76x76@2x~ipad.png 152"; do
+  name=${spec% *}; size=${spec#* }
+  sips -s format png -z "$size" "$size" "$icon_source" --out "$bundle/$name" >/dev/null
+done
 (cd "$out/ipa" && zip -qry ../Squeeze.ipa Payload)
 
 [[ -n "$notes" ]] || notes="Squeeze $version"

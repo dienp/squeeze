@@ -22,7 +22,7 @@ with open(notes_file, encoding="utf-8") as f:
 
 owner = repo.split("/")[0]
 raw = f"https://raw.githubusercontent.com/{repo}/main"
-icon = f"{raw}/Squeeze/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+icon = f"{raw}/docs/icon.png"
 date = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 size = os.path.getsize(ipa_path)
 
