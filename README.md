@@ -1,0 +1,51 @@
+# Squeeze
+
+An iPhone app that makes smaller copies of your photos and videos, so you can free up space without losing what matters in them.
+
+Everything happens on the phone. Nothing is uploaded.
+
+## What it does
+
+- Measures your library and shows where the space is, largest first.
+- Compresses photos to HEIC or JPEG, and videos to HEVC or H.264 on the hardware encoder. HDR stays HDR.
+- Compresses Live Photos too: the still is re-encoded and the motion is kept exactly as it is.
+- Keeps dates, places (unless you turn location off), camera details and favourites.
+- Shows a side-by-side preview on a real sample before you commit.
+- Keeps a copy only when it's at least 10% smaller.
+- Keeps working when you lock the phone or switch apps, with progress shown on the Lock Screen and in the Dynamic Island.
+- Leaves your originals alone until you choose to remove them. Removed originals go to Recently Deleted, where you can restore them for 30 days.
+
+It skips slo-mo and Cinematic videos, Loop and Bounce effects, spatial media, RAW photos and animated images, because a plain copy would lose something.
+
+## Requirements
+
+- iOS 26 or later, iPhone
+- Xcode 27 to build
+
+## Building
+
+Open `Squeeze.xcodeproj`, choose your team under Signing & Capabilities, and run.
+
+The compression engine is a local Swift package, `Packages/SqueezeKit`, with its own tests:
+
+```bash
+cd Packages/SqueezeKit && swift test
+```
+
+### Build options
+
+- `SQUEEZE_PUBLIC_API_ONLY`: measures file sizes with documented PhotoKit calls only. By default Squeeze reads the sizes Photos already knows, which is instant but goes through a property that isn't in the public SDK. Add the flag to *Active Compilation Conditions* for App Store builds.
+- `-SqueezeDocumentedSizes YES` (launch argument): tries the documented path in a normal build.
+- `-SqueezeLogSizes YES` (launch argument, debug builds): logs every measured size.
+
+Debug builds can import test Live Photos, since the simulator can't take them: put `<name>.heic` or `<name>.jpg` with a matching `<name>.mov` in the app's `Documents/LiveImport` folder and relaunch. See `Squeeze/Debug/DebugImport.swift`.
+
+## Layout
+
+```
+Packages/SqueezeKit/   compression engine (ImageIO, AVFoundation) and its tests
+Squeeze/App            app entry and theme
+Squeeze/Model          library, selection and batch state
+Squeeze/Services       PhotoKit, background work, storage and saved records
+Squeeze/Views          SwiftUI screens
+```
