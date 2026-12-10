@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import Photos
 import UniformTypeIdentifiers
 import SqueezeKit
@@ -16,6 +16,8 @@ nonisolated struct PhotoLibrary: Sendable {
         var isRAW: Bool
         /// The original couldn't be read (only in iCloud) and its size is a typical one for its kind.
         var isEstimate: Bool
+        /// The file that gets compressed is on this iPhone; otherwise it's only in iCloud.
+        var isOnDevice: Bool
     }
 
     enum LibraryError: LocalizedError {
@@ -57,12 +59,7 @@ nonisolated struct PhotoLibrary: Sendable {
     @concurrent func measure(_ ids: [String]) async -> [String: Measurement] {
         var assets: [PHAsset] = []
         PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil).enumerateObjects { asset, _, _ in assets.append(asset) }
-        if ResourceSize.usesPhotosMetadata {
-            var out: [String: Measurement] = [:]
-            for asset in assets { out[asset.localIdentifier] = await Self.measurement(of: asset) }
-            return out
-        }
-        // Reading files is I/O bound: a few at a time.
+        // Reading files, or asking whether they're on the device, is I/O bound: a few at a time.
         return await withTaskGroup(of: (String, Measurement?).self) { group in
             var out: [String: Measurement] = [:]
             var next = 0
@@ -72,7 +69,7 @@ nonisolated struct PhotoLibrary: Sendable {
                 next += 1
                 group.addTask { (asset.localIdentifier, await Self.measurement(of: asset)) }
             }
-            for _ in 0..<4 { add() }
+            for _ in 0..<(ResourceSize.usesPhotosMetadata ? 8 : 4) { add() }
             while let (id, m) = await group.next() {
                 out[id] = m
                 add()
@@ -101,10 +98,12 @@ nonisolated struct PhotoLibrary: Sendable {
                 ? SizeEstimator.typicalVideoBytes(pixelWidth: asset.pixelWidth, pixelHeight: asset.pixelHeight, duration: asset.duration)
                 : SizeEstimator.typicalPhotoBytes(pixelWidth: asset.pixelWidth, pixelHeight: asset.pixelHeight, isLivePhoto: false)
             let video: Int64 = isLive ? 3_000_000 : 0
-            return Measurement(total: max(total, guess + video), source: guess, pairedVideo: video, typeIdentifier: type, isRAW: isRAW, isEstimate: true)
+            return Measurement(total: max(total, guess + video), source: guess, pairedVideo: video, typeIdentifier: type, isRAW: isRAW, isEstimate: true, isOnDevice: false)
         }
         let video = paired.flatMap { sizes[key($0)] } ?? 0
-        return Measurement(total: total, source: source, pairedVideo: video, typeIdentifier: type, isRAW: isRAW, isEstimate: false)
+        // Reading the file to size it already proved it's here.
+        let onDevice = ResourceSize.usesPhotosMetadata ? await ResourceSize.isOnDevice(primary, of: asset) : true
+        return Measurement(total: total, source: source, pairedVideo: video, typeIdentifier: type, isRAW: isRAW, isEstimate: false, isOnDevice: onDevice)
     }
 
     private static func key(_ resource: PHAssetResource) -> String {
@@ -186,6 +185,32 @@ nonisolated struct PhotoLibrary: Sendable {
         // Edited or composed videos: write out the rendered file.
         guard let resource = Self.primaryResource(PHAssetResource.assetResources(for: asset), for: asset) else { throw LibraryError.noResource }
         return (try await Self.write(resource, into: directory, fallbackName: "video.mov", allowNetwork: allowNetwork, progress: progress), true)
+    }
+
+    /// A slo-mo video as Photos plays it (a composition with the slow part stretched) and its
+    /// recorded file, for metadata. Downloads from iCloud first when allowed.
+    @concurrent func slowMotionVideo(_ id: String, allowNetwork: Bool, progress: @escaping @Sendable (Double) -> Void) async throws -> (asset: AVAsset, audioMix: AVAudioMix?, original: URL?) {
+        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { throw LibraryError.missing }
+        func request(_ version: PHVideoRequestOptionsVersion, progress: @escaping @Sendable (Double) -> Void) async throws -> (AVAsset, AVAudioMix?) {
+            let options = PHVideoRequestOptions()
+            options.version = version
+            options.deliveryMode = .highQualityFormat
+            options.isNetworkAccessAllowed = allowNetwork
+            options.progressHandler = { value, _, _, _ in progress(value) }
+            let result = Locked<(AVAsset?, AVAudioMix?, Error?)>((nil, nil, nil))
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { avAsset, mix, info in
+                    result.value = (avAsset, mix, info?[PHImageErrorKey] as? Error)
+                    continuation.resume()
+                }
+            }
+            let (found, mix, error) = result.value
+            guard let found else { throw error.map(Self.mapped) ?? LibraryError.noResource }
+            return (found, mix)
+        }
+        let (original, _) = try await request(.original) { progress($0 * 0.9) }
+        let (current, mix) = try await request(.current) { progress(0.9 + $0 * 0.1) }
+        return (current, mix, (original as? AVURLAsset)?.url)
     }
 
     private static func mapped(_ error: Error) -> Error {
@@ -282,6 +307,29 @@ nonisolated enum ResourceSize {
         #endif
         if resource.type == .video, let size = await originalVideoFileSize(asset) { return size }
         return await streamedSize(resource)
+    }
+
+    /// Whether the resource's file is on this iPhone, asked without downloading: a video's file
+    /// can be opened where it is, and a photo's first bytes arrive (the request then stops).
+    static func isOnDevice(_ resource: PHAssetResource, of asset: PHAsset) async -> Bool {
+        if resource.type == .video, await originalVideoFileSize(asset) != nil { return true }
+        let options = PHAssetResourceRequestOptions()
+        options.isNetworkAccessAllowed = false
+        let manager = PHAssetResourceManager.default()
+        let state = Locked<(gotData: Bool, request: PHAssetResourceDataRequestID?, cancelled: Bool)>((false, nil, false))
+        return await withCheckedContinuation { continuation in
+            let id = manager.requestData(for: resource, options: options) { _ in
+                state.value.gotData = true
+                // The request ID may not be known on the very first chunk; stop on the next one then.
+                if !state.value.cancelled, let request = state.value.request {
+                    state.value.cancelled = true
+                    manager.cancelDataRequest(request)
+                }
+            } completionHandler: { _ in
+                continuation.resume(returning: state.value.gotData)
+            }
+            state.value.request = id
+        }
     }
 
     /// The original video's file, read where it is: no bytes are read, so this is instant.

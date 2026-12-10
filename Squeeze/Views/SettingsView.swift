@@ -37,8 +37,15 @@ struct SettingsView: View {
                         .disabled(!settings.includeICloud)
                 } header: {
                     Text("Behaviour")
+                }
+
+                Section {
+                    toggle("RAW photos", detail: "Copies are HEIC or JPEG, without the RAW data", isOn: $settings.includeRAW)
+                    toggle("Slo-mo videos", detail: "Copies keep the slow part as it is now, for good", isOn: $settings.includeSlowMotion)
+                } header: {
+                    Text("Include")
                 } footer: {
-                    Text("Slo-mo and Cinematic videos, and Loop or Bounce effects, are skipped.")
+                    Text("Cinematic and spatial videos, and Loop or Bounce effects, are always skipped.")
                 }
 
                 Section("Privacy & help") {
@@ -61,6 +68,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .onChange(of: [settings.includeRAW, settings.includeSlowMotion, settings.includeICloud]) { model.refreshChoices() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -168,8 +176,16 @@ private struct HelpPage: View {
          "Squeeze only keeps a copy when it's at least 10% smaller. Items that are already compact stay as they are."),
         ("What happens to Live Photos?",
          "The photo is compressed and its motion is kept exactly as it is, so the copy still plays. A Live Photo with Live turned off is copied as a still."),
-        ("What about slo-mo, Cinematic videos and Loop or Bounce?",
-         "A plain copy would lose their timing, focus edits or effect, so Squeeze leaves them alone."),
+        ("What happens to slo-mo videos?",
+         "The copy plays exactly as Photos plays it now, slow part included, at up to 60 frames per second. The slow part can't be moved afterwards. Turn slo-mo off in Settings to skip them."),
+        ("What happens to RAW photos?",
+         "The copy is a HEIC or JPEG of how the photo looks now, edits included. The RAW data isn't copied, so it goes when you remove the original. Turn RAW off in Settings to skip them."),
+        ("What happens to GIFs and other animations?",
+         "Every frame and its timing are kept. With HEIC the copy is an animated HEIC, usually far smaller; with JPEG it stays a GIF, which only gets smaller when it's scaled down."),
+        ("What about Cinematic videos and Loop or Bounce?",
+         "A plain copy would lose their focus edits or effect, so Squeeze leaves them alone."),
+        ("How do I know what's only in iCloud?",
+         "Items whose original is only in iCloud show a cloud next to their size. Squeeze downloads them before compressing, if Include iCloud items is on."),
         ("Are dates and places kept?",
          "Yes. Copies keep the date, camera details, HDR and favourite status. Location is kept unless you turn it off."),
         ("Can I keep using my iPhone while it works?",

@@ -8,6 +8,17 @@ public enum SizeEstimator {
         guard bytes > 0 else { return 0 }
         let q = min(max(settings.quality, 0), 1)
         let type = typeIdentifier.flatMap(UTType.init)
+        var scale = 1.0
+        let longEdge = max(pixelWidth, pixelHeight)
+        if let cap = settings.maxLongEdge, longEdge > cap {
+            let linear = Double(cap) / Double(longEdge)
+            scale = linear * linear
+        }
+        // RAW files are many times larger than any rendering of them, so go by pixels instead.
+        if let type, type.conforms(to: .rawImage) {
+            let perPixel = settings.format == .heic ? 0.06 + 0.4 * q * q : 0.12 + 0.8 * q * q
+            return min(bytes, Int64(Double(pixelWidth * pixelHeight) * perPixel * scale))
+        }
         let ratio: Double
         if let type, type.conforms(to: .heic) || type.conforms(to: .heif) {
             ratio = 0.2 + 0.6 * q * q
@@ -15,12 +26,6 @@ public enum SizeEstimator {
             ratio = 0.12 + 0.2 * q
         } else {
             ratio = 0.12 + 0.5 * q * q
-        }
-        var scale = 1.0
-        let longEdge = max(pixelWidth, pixelHeight)
-        if let cap = settings.maxLongEdge, longEdge > cap {
-            let linear = Double(cap) / Double(longEdge)
-            scale = linear * linear
         }
         return min(bytes, Int64(Double(bytes) * ratio * scale))
     }
@@ -35,6 +40,22 @@ public enum SizeEstimator {
         )
         let estimate = Int64((Double(bitrate) + VideoCompressor.audioBitrateGuess) * duration / 8)
         return min(bytes, estimate)
+    }
+
+    /// An animation's copy: animated HEIC is usually about a third of a GIF; a GIF copy only
+    /// gets smaller by being scaled down.
+    public static func animated(bytes: Int64, pixelWidth: Int, pixelHeight: Int, settings: PhotoSettings) -> Int64 {
+        guard bytes > 0 else { return 0 }
+        var scale = 1.0
+        let longEdge = max(pixelWidth, pixelHeight)
+        if let cap = settings.maxLongEdge, longEdge > cap {
+            let linear = Double(cap) / Double(longEdge)
+            scale = linear * linear
+        }
+        // Kept cautious: dithered or flat-colour GIFs can come out no smaller as HEIC, and
+        // those are skipped, so promising less is better than promising space that isn't there.
+        let ratio = settings.format == .heic ? 0.5 + 0.4 * settings.quality : 1.0
+        return min(bytes, Int64(Double(bytes) * ratio * scale))
     }
 
     /// A Live Photo's copy: the still is re-encoded, the video kept as it is.

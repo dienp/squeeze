@@ -10,14 +10,25 @@ final class AppSettings {
     var removeOriginals: Bool { didSet { defaults.set(removeOriginals, forKey: "removeOriginals") } }
     var includeICloud: Bool { didSet { defaults.set(includeICloud, forKey: "includeICloud") } }
     var useMobileData: Bool { didSet { defaults.set(useMobileData, forKey: "useMobileData") } }
+    /// Offer RAW photos; their copies are HEIC or JPEG.
+    var includeRAW: Bool { didSet { defaults.set(includeRAW, forKey: "includeRAW") } }
+    /// Offer slo-mo videos; their copies play the slow part as it is now.
+    var includeSlowMotion: Bool { didSet { defaults.set(includeSlowMotion, forKey: "includeSlowMotion") } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        compression = (defaults.data(forKey: "compression").flatMap { try? JSONDecoder().decode(CompressionSettings.self, from: $0) })
-            ?? .preset(.balanced)
+        var stored = defaults.data(forKey: "compression").flatMap { try? JSONDecoder().decode(CompressionSettings.self, from: $0) }
+        // Balanced used to cap video at 60 fps; it now keeps the original frame rate.
+        if var old = stored, old.video.maxFrameRate == 60 {
+            old.video.maxFrameRate = nil
+            if old.matchingPreset == .balanced { stored = old }
+        }
+        compression = stored ?? .preset(.balanced)
         removeOriginals = defaults.object(forKey: "removeOriginals") as? Bool ?? false
         includeICloud = defaults.object(forKey: "includeICloud") as? Bool ?? true
         useMobileData = defaults.object(forKey: "useMobileData") as? Bool ?? false
+        includeRAW = defaults.object(forKey: "includeRAW") as? Bool ?? true
+        includeSlowMotion = defaults.object(forKey: "includeSlowMotion") as? Bool ?? true
     }
 
     var keepLocation: Bool {

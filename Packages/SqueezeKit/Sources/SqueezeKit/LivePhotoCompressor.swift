@@ -109,6 +109,8 @@ public struct LivePhotoCompressor: Sendable {
 }
 
 enum MetadataFilter {
+    static func isNotLocation(_ item: AVMetadataItem) -> Bool { !isLocation(item) }
+
     static func isLocation(_ item: AVMetadataItem) -> Bool {
         let id = item.identifier?.rawValue.lowercased() ?? ""
         let key = (item.key as? String)?.lowercased() ?? ""

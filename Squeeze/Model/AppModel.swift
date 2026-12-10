@@ -162,7 +162,19 @@ final class AppModel {
         item.pairedVideoBytes = item.isLivePhoto ? m.pairedVideo : 0
         item.isSizeEstimate = m.isEstimate
         item.typeIdentifier = m.typeIdentifier
-        if m.isRAW, item.unsupported == nil { item.unsupported = .raw }
+        item.isRAW = m.isRAW
+        item.isInCloud = !m.isOnDevice
+        item.applyChoices(includeRAW: settings.includeRAW, includeSlowMotion: settings.includeSlowMotion, includeICloud: settings.includeICloud)
+    }
+
+    /// Re-applies the Settings choices after one changes, and drops items that left the offer from the selection.
+    func refreshChoices() {
+        var updated = items
+        for i in updated.indices {
+            updated[i].applyChoices(includeRAW: settings.includeRAW, includeSlowMotion: settings.includeSlowMotion, includeICloud: settings.includeICloud)
+        }
+        items = updated
+        selection = selection.filter { item($0)?.isCandidate == true }
     }
 
     private func reindex() {
@@ -217,14 +229,61 @@ final class AppModel {
     var quickPicks: [QuickPick] {
         let ranked = candidates.sorted { ($0.bytes ?? 0) > ($1.bytes ?? 0) }
         let videos = ranked.filter(\.isVideo)
+        let photos = ranked.filter { !$0.isVideo }
         return [
             QuickPick(id: "top10", label: "Top 10 largest", items: Array(ranked.prefix(10))),
-            QuickPick(id: "big", label: "Videos over 500 MB", items: videos.filter { ($0.bytes ?? 0) >= 500_000_000 }),
-            QuickPick(id: "videos", label: "All videos", items: videos)
+            QuickPick(id: "bigVideos", label: "Videos over 500 MB", items: videos.filter { ($0.bytes ?? 0) >= 500_000_000 }),
+            QuickPick(id: "bigPhotos", label: "Photos over 10 MB", items: photos.filter { ($0.bytes ?? 0) >= 10_000_000 }),
+            QuickPick(id: "videos", label: "All videos", items: videos),
+            QuickPick(id: "photos", label: "All photos", items: photos)
         ]
     }
 
+    /// Everything that can be compressed among what the Library shows now.
+    var visibleCandidates: [MediaItem] { visibleItems.filter(\.isCandidate) }
+
     func select(_ pick: QuickPick) { selection = Set(pick.items.map(\.id)) }
+
+    func selectAllVisible() { selection.formUnion(visibleCandidates.map(\.id)) }
+
+    // MARK: Drag to select
+
+    /// The selection as it was when a drag began, and whether the drag adds or removes.
+    private var dragBase: Set<String>?
+    /// `visibleItems` when the drag began; sorting it on every move would be slow in a big library.
+    private var dragItems: [MediaItem] = []
+    private var dragAnchor = 0
+    private var dragAdds = true
+
+    /// Starts a drag across the grid at `index` of `visibleItems`. Like Photos, starting on a
+    /// selected item removes, anything else adds.
+    func beginDragSelection(at index: Int) {
+        let shown = visibleItems
+        guard shown.indices.contains(index) else { return }
+        dragItems = shown
+        dragBase = selection
+        dragAnchor = index
+        dragAdds = !selection.contains(shown[index].id)
+        extendDragSelection(to: index)
+    }
+
+    /// Everything between where the drag began and `index`, in reading order, takes the drag's
+    /// side; the rest goes back to how it was.
+    func extendDragSelection(to index: Int) {
+        guard let base = dragBase else { return }
+        let shown = dragItems
+        guard !shown.isEmpty else { return }
+        let end = min(max(index, 0), shown.count - 1)
+        let range = min(dragAnchor, end)...max(dragAnchor, end)
+        let ids = Set(shown[range].filter(\.isCandidate).map(\.id))
+        let next = dragAdds ? base.union(ids) : base.subtracting(ids)
+        if next != selection { selection = next }
+    }
+
+    func endDragSelection() {
+        dragBase = nil
+        dragItems = []
+    }
 
     // MARK: Compressing
 

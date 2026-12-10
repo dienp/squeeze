@@ -28,6 +28,28 @@ struct CompressSheet: View {
             .compactMap(\.self).joined(separator: " · ")
     }
 
+    /// What changes in copies of kinds that don't come back exactly like the original.
+    private var kindNotes: [String] {
+        var notes: [String] = []
+        let raw = items.count(where: \.isRAW)
+        if raw > 0 {
+            notes.append(raw == 1
+                ? String(localized: "The RAW photo is saved as \(draft.photo.format.name). Its RAW data stays with the original.")
+                : String(localized: "\(raw) RAW photos are saved as \(draft.photo.format.name). Their RAW data stays with the originals."))
+        }
+        let slowMotion = items.count(where: \.isSlowMotion)
+        if slowMotion > 0 {
+            notes.append(slowMotion == 1
+                ? String(localized: "The slo-mo video is saved with its slow part built in, at up to 60 fps, so it plays the same everywhere.")
+                : String(localized: "\(slowMotion) slo-mo videos are saved with their slow parts built in, at up to 60 fps, so they play the same everywhere."))
+        }
+        let gifs = items.count(where: { $0.isAnimated && $0.typeIdentifier == "com.compuserve.gif" })
+        if gifs > 0, draft.photo.format == .heic {
+            notes.append(String(localized: "Animated GIFs are saved as animated HEIC, which most apps outside Apple's can't play."))
+        }
+        return notes
+    }
+
     private func totals(_ settings: CompressionSettings) -> (before: Int64, after: Int64) {
         items.reduce((Int64(0), Int64(0))) { sum, item in
             let before = item.bytes ?? 0
@@ -46,7 +68,16 @@ struct CompressSheet: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
 
-                Section { preflight(after: after) }
+                Section {
+                    preflight(after: after)
+                    ForEach(kindNotes, id: \.self) { note in
+                        Label {
+                            Text(note).font(.subheadline).foregroundStyle(.secondary)
+                        } icon: {
+                            Image(systemName: "info.circle").foregroundStyle(.secondary)
+                        }
+                    }
+                }
 
                 Section("Quality") {
                     ForEach(QualityPreset.allCases) { preset in presetRow(preset) }

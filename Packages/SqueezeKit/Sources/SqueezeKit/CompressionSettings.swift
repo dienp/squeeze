@@ -88,6 +88,8 @@ public struct CompressionSettings: Codable, Hashable, Sendable {
         self.keepLocation = keepLocation
     }
 
+    /// High Quality and Balanced keep every video's resolution and frame rate and every photo's size;
+    /// only Max Savings scales down.
     public static func preset(_ preset: QualityPreset, keepLocation: Bool = true) -> CompressionSettings {
         switch preset {
         case .high:
@@ -99,7 +101,7 @@ public struct CompressionSettings: Codable, Hashable, Sendable {
         case .balanced:
             CompressionSettings(
                 photo: PhotoSettings(format: .heic, quality: 0.72, maxLongEdge: nil),
-                video: VideoSettings(codec: .hevc, resolution: .original, maxFrameRate: 60, bitsPerPixel: 0.06),
+                video: VideoSettings(codec: .hevc, resolution: .original, maxFrameRate: nil, bitsPerPixel: 0.06),
                 keepLocation: keepLocation
             )
         case .maxSavings:

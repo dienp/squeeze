@@ -9,7 +9,21 @@ struct LibraryView: View {
     @State private var showSettings = false
     @State private var pendingStart: (CompressionSettings, Bool)?
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
+    @State private var gridWidth: CGFloat = 0
+
+    private static let columnCount = 3
+    private static let spacing: CGFloat = 2
+    private static let gridSpace = "LibraryGrid"
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: Self.spacing), count: Self.columnCount)
+
+    /// The index in `visibleItems` of the cell under `point`, in the grid's own coordinates.
+    private func index(at point: CGPoint) -> Int? {
+        guard gridWidth > 0 else { return nil }
+        let pitch = (gridWidth + Self.spacing) / CGFloat(Self.columnCount)
+        let column = min(max(Int(point.x / pitch), 0), Self.columnCount - 1)
+        let row = max(Int(point.y / pitch), 0)
+        return row * Self.columnCount + column
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -37,6 +51,17 @@ struct LibraryView: View {
                                 .onTapGesture { model.toggle(item) }
                         }
                     }
+                    .coordinateSpace(.named(Self.gridSpace))
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
+                    // Like Photos: swipe sideways across items to select a run of them, then keep
+                    // dragging up or down to take in whole rows.
+                    .gesture(DragSelectGesture(space: .named(Self.gridSpace)) { phase, point in
+                        switch phase {
+                        case .began: if let index = index(at: point) { model.beginDragSelection(at: index) }
+                        case .changed: if let index = index(at: point) { model.extendDragSelection(to: index) }
+                        case .ended: model.endDragSelection()
+                        }
+                    })
                     .sensoryFeedback(.selection, trigger: model.selection)
                 }
 
@@ -100,6 +125,14 @@ struct LibraryView: View {
 
     private var selectMenu: some View {
         Menu {
+            Button {
+                model.selectAllVisible()
+            } label: {
+                Text(model.filter == .all ? "Select All" : model.filter == .videos ? "Select All Videos" : "Select All Photos")
+                Text(Words.items(model.visibleCandidates.count))
+            }
+            .disabled(model.visibleCandidates.isEmpty)
+            Divider()
             ForEach(model.quickPicks) { pick in
                 Button {
                     model.select(pick)
@@ -122,7 +155,7 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 1) {
                 if model.selection.isEmpty {
                     Text("Nothing selected").font(.headline)
-                    Text("Tap items to choose them").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Tap or swipe across items").font(.subheadline).foregroundStyle(.secondary)
                         .lineLimit(1).minimumScaleFactor(0.8)
                 } else {
                     Text(Words.items(model.selection.count)).font(.headline)
@@ -236,6 +269,11 @@ private struct MediaCell: View {
 
     private var footer: some View {
         HStack(alignment: .lastTextBaseline) {
+            if item.isInCloud {
+                Image(systemName: "icloud")
+                    .font(.caption2.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
             if let bytes = item.bytes {
                 Text(item.isSizeEstimate ? "~\(Bytes.format(bytes))" : Bytes.format(bytes)).font(.caption.weight(.semibold)).monospacedDigit()
             }
@@ -256,15 +294,26 @@ private struct MediaCell: View {
             Badge(text: "Squeezed", systemImage: "checkmark")
         } else if item.hasCopy {
             Badge(text: "Copy made")
-        } else if let unsupported = item.unsupported {
+        } else if let unsupported = item.unsupported, unsupported != .inCloud {
             switch unsupported {
             case .liveEffect: Badge(text: "Loop", systemImage: "livephoto")
-            case .slowMotion: Badge(text: "Slo-mo")
             case .cinematic: Badge(text: "Cinematic")
             case .spatial: Badge(text: "Spatial")
-            case .raw: Badge(text: "RAW")
-            case .animated: Badge(text: "GIF")
+            case .slowMotion, .raw, .inCloud: kindBadge
             }
+        } else {
+            kindBadge
+        }
+    }
+
+    /// Kinds whose copies differ in a way worth seeing at a glance.
+    @ViewBuilder private var kindBadge: some View {
+        if item.isSlowMotion {
+            Badge(text: "Slo-mo")
+        } else if item.isRAW {
+            Badge(text: "RAW")
+        } else if item.isAnimated {
+            Badge(text: item.typeIdentifier == "com.compuserve.gif" ? "GIF" : "Animated")
         }
     }
 
@@ -276,6 +325,42 @@ private struct MediaCell: View {
                 .foregroundStyle(.white, selected ? Color.accentColor : .black.opacity(0.2))
                 .shadow(color: .black.opacity(0.3), radius: 2)
                 .contentTransition(.symbolEffect(.replace))
+        }
+    }
+}
+
+/// A sideways pan over the grid. It starts only when the finger moves more across than up or
+/// down, so ordinary vertical scrolling is left to the scroll view.
+private struct DragSelectGesture: UIGestureRecognizerRepresentable {
+    enum Phase { case began, changed, ended }
+
+    let space: NamedCoordinateSpace
+    let action: (Phase, CGPoint) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        let point = context.converter.location(in: space)
+        switch recognizer.state {
+        case .began: action(.began, point)
+        case .changed: action(.changed, point)
+        case .ended, .cancelled, .failed: action(.ended, point)
+        default: break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.x) > abs(velocity.y) * 1.2
         }
     }
 }

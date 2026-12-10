@@ -11,11 +11,18 @@ Everything happens on the phone. Nothing is uploaded.
 - Compresses Live Photos too: the still is re-encoded and the motion is kept exactly as it is.
 - Keeps dates, places (unless you turn location off), camera details and favourites.
 - Shows a side-by-side preview on a real sample before you commit.
+- Swipe across items to select a run of them, like in Photos. A cloud mark shows which items are stored only in iCloud.
 - Keeps a copy only when it's at least 10% smaller.
 - Keeps working when you lock the phone or switch apps, with progress shown on the Lock Screen and in the Dynamic Island.
 - Leaves your originals alone until you choose to remove them. Removed originals go to Recently Deleted, where you can restore them for 30 days.
 
-It skips slo-mo and Cinematic videos, Loop and Bounce effects, spatial media, RAW photos and animated images, because a plain copy would lose something.
+- **Slo-mo** videos are saved with the slow part built in, at up to 60 fps, so they play the same everywhere.
+- **RAW** photos are saved as HEIC (or JPEG); the RAW data stays with the original.
+- **Animated** images (GIF, animated PNG, animated HEIC) keep every frame, their timing and the loop count. With HEIC chosen they become animated HEIC; with JPEG chosen they stay GIF.
+
+RAW and slo-mo can be turned off in Settings. Cinematic and spatial videos and Loop or Bounce effects are always skipped, because a plain copy would lose something.
+
+The presets keep each item's resolution and frame rate; only Max Savings scales down.
 
 ## Requirements
 

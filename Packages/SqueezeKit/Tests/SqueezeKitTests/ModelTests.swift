@@ -63,4 +63,13 @@ struct ModelTests {
         #expect(Bytes.estimate(694_850_000) == "700 MB")
         #expect(Bytes.percentSmaller(before: 2_400_000_000, after: 700_000_000) == 71)
     }
+
+    @Test func defaultPresetsKeepOriginalSizeAndFrameRate() {
+        for preset in [QualityPreset.high, .balanced] {
+            let settings = CompressionSettings.preset(preset)
+            #expect(settings.video.resolution == .original)
+            #expect(settings.video.maxFrameRate == nil)
+            #expect(settings.photo.maxLongEdge == nil)
+        }
+    }
 }

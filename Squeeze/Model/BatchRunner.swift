@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import SwiftUI
 import SqueezeKit
 
@@ -208,6 +208,9 @@ final class BatchRunner: Identifiable {
         let folder = workDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
+        #if DEBUG
+        defer { print("Squeeze item: \(item.title) [\(item.typeIdentifier ?? "?")] → \(entries[i].state)") }
+        #endif
         let allowNetwork = allowICloud && (allowMobileData || !network.isExpensive)
 
         do {
@@ -226,10 +229,21 @@ final class BatchRunner: Identifiable {
                 case let .skipped(reason, inputBytes):
                     outcome = .skipped(reason, inputBytes: inputBytes)
                 }
+            case .photo where item.isAnimated:
+                let input = try await library.exportPhoto(item.id, to: folder, allowNetwork: allowNetwork, progress: reporter(i, download: true))
+                entries[i].state = .compressing(0.3)
+                outcome = try await Work.animated(input, settings: settings, into: folder)
             case .photo:
                 let input = try await library.exportPhoto(item.id, to: folder, allowNetwork: allowNetwork, progress: reporter(i, download: true))
                 entries[i].state = .compressing(0.3)
                 outcome = try await Work.photo(input, settings: settings, into: folder)
+            case .video where item.isSlowMotion:
+                itemStartedAt = Date()
+                outcome = try await Work.slowMotion(
+                    item.id, library: library, allowNetwork: allowNetwork, inputBytes: item.replacedBytes ?? 0,
+                    settings: settings, into: folder,
+                    downloading: reporter(i, download: true), compressing: reporter(i, download: false)
+                )
             case .video:
                 let input = try await library.videoFile(item.id, to: folder, allowNetwork: allowNetwork, progress: reporter(i, download: true))
                 entries[i].state = .compressing(0)
@@ -327,6 +341,25 @@ final class BatchRunner: Identifiable {
 nonisolated enum Work {
     @concurrent static func photo(_ input: URL, settings: CompressionSettings, into directory: URL) async throws -> CompressionOutcome {
         try PhotoCompressor().compress(input, settings: settings.photo, keepLocation: settings.keepLocation, into: directory)
+    }
+
+    @concurrent static func animated(_ input: URL, settings: CompressionSettings, into directory: URL) async throws -> CompressionOutcome {
+        try AnimatedImageCompressor().compress(input, settings: settings.photo, into: directory)
+    }
+
+    /// Fetches the slo-mo as Photos plays it and renders it, all off the main actor so the
+    /// composition never crosses actors.
+    @concurrent static func slowMotion(
+        _ id: String, library: PhotoLibrary, allowNetwork: Bool, inputBytes: Int64,
+        settings: CompressionSettings, into directory: URL,
+        downloading: @escaping @Sendable (Double) -> Void, compressing: @escaping @Sendable (Double) -> Void
+    ) async throws -> CompressionOutcome {
+        let source = try await library.slowMotionVideo(id, allowNetwork: allowNetwork, progress: downloading)
+        compressing(0)
+        return try await VideoCompressor().compress(
+            rendering: source.asset, audioMix: source.audioMix, original: source.original,
+            inputBytes: inputBytes, settings: settings, into: directory, progress: compressing
+        )
     }
 
     @concurrent static func livePhoto(_ photo: URL, video: URL, settings: CompressionSettings, into directory: URL) async throws -> LivePhotoOutcome {

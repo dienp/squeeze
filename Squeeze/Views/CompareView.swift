@@ -259,7 +259,9 @@ nonisolated enum PreviewMaker {
         } else {
             input = try await library.exportPhoto(item.id, to: folder, allowNetwork: allowNetwork) { _ in }
             try Task.checkCancellation()
-            outcome = try await Work.photo(input, settings: settings, into: folder)
+            outcome = item.isAnimated
+                ? try await Work.animated(input, settings: settings, into: folder)
+                : try await Work.photo(input, settings: settings, into: folder)
         }
         guard let original = downsample(input) else { throw CompressionError.unreadableInput }
         let mp = Double(item.pixelWidth * item.pixelHeight) / 1_000_000
@@ -268,6 +270,7 @@ nonisolated enum PreviewMaker {
         var kept = [String(localized: "Date"), String(localized: "camera")]
         if settings.keepLocation { kept.insert(String(localized: "place"), at: 1) }
         if item.isLivePhoto { kept.append(String(localized: "Live motion")) }
+        if item.isAnimated { kept.append(String(localized: "animation")) }
         switch outcome {
         case .skipped(_, let bytes):
             return PreviewResult(
@@ -318,6 +321,7 @@ nonisolated enum PreviewMaker {
         if settings.keepLocation { kept.append(String(localized: "place")) }
         if plan.isHDR { kept.append("HDR") }
         kept.append(String(localized: "audio"))
+        if item.isSlowMotion { kept.append(String(localized: "slow motion")) }
         return PreviewResult(
             original: original, compressed: worth ? compressed : nil,
             sizeText: worth ? String(localized: "\(Bytes.format(inBytes)) → about \(Bytes.estimate(estimate))") : String(localized: "No smaller copy possible"),

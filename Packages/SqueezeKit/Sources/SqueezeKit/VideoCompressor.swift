@@ -7,6 +7,8 @@ public struct VideoPlan: Sendable, Equatable {
     public var width: Int
     public var height: Int
     public var frameRate: Double
+    /// The rate frames arrive at; above `frameRate`, frames are dropped evenly.
+    public var sourceFrameRate: Double
     public var bitrate: Int
     public var codec: VideoCodec
     public var isHDR: Bool
@@ -24,7 +26,8 @@ public struct VideoCompressor: Sendable {
 
     static let audioBitrateGuess = 192_000.0
 
-    public func plan(for asset: AVAsset, settings: VideoSettings, inputBytes: Int64, timeRange: CMTimeRange? = nil) async throws -> VideoPlan {
+    /// - Parameter sourceFrameRate: the capture rate, when the asset can't say (a composition).
+    public func plan(for asset: AVAsset, settings: VideoSettings, inputBytes: Int64, timeRange: CMTimeRange? = nil, sourceFrameRate: Double? = nil) async throws -> VideoPlan {
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw CompressionError.noVideoTrack }
         let (naturalSize, nominalRate, formats) = try await track.load(.naturalSize, .nominalFrameRate, .formatDescriptions)
         let duration: Double
@@ -38,7 +41,8 @@ public struct VideoCompressor: Sendable {
         let dims = VideoBitrateModel.outputDimensions(
             width: Int(naturalSize.width.rounded()), height: Int(naturalSize.height.rounded()), resolution: settings.resolution
         )
-        let fps = VideoBitrateModel.outputFrameRate(source: Double(nominalRate), settings: settings)
+        let sourceRate = sourceFrameRate ?? (Double(nominalRate) > 0 ? Double(nominalRate) : 30)
+        let fps = VideoBitrateModel.outputFrameRate(source: sourceRate, settings: settings)
         let sourceBitrate = duration > 0 && timeRange == nil ? Double(inputBytes) * 8 / duration : nil
         var effective = settings
         effective.codec = codec
@@ -47,7 +51,7 @@ public struct VideoCompressor: Sendable {
         )
         let estimate = Int64((Double(bitrate) + Self.audioBitrateGuess) * max(duration, 0) / 8)
         return VideoPlan(
-            width: dims.width, height: dims.height, frameRate: fps, bitrate: bitrate,
+            width: dims.width, height: dims.height, frameRate: fps, sourceFrameRate: sourceRate, bitrate: bitrate,
             codec: codec, isHDR: isHDR, durationSeconds: duration, estimatedBytes: estimate
         )
     }
@@ -65,9 +69,64 @@ public struct VideoCompressor: Sendable {
         timeRange: CMTimeRange? = nil,
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> CompressionOutcome {
-        let inputBytes = fileSize(input)
         let asset = AVURLAsset(url: input)
-        let plan = try await plan(for: asset, settings: settings.video, inputBytes: inputBytes, timeRange: timeRange)
+        let metadata = try await asset.load(.metadata)
+        return try await transcode(
+            asset, inputBytes: fileSize(input), metadata: metadata, audioMix: nil, settings: settings,
+            name: input.deletingPathExtension().lastPathComponent, into: directory, timeRange: timeRange, progress: progress
+        )
+    }
+
+    /// Fastest frame rate a rendered slo-mo keeps. Its slow part plays at the capture rate divided
+    /// by the slow-down (240 fps slowed 8× is 30 fps), so more only adds frames to the normal-speed parts.
+    public static let renderedFrameRateCap = 60
+
+    /// Renders a time-remapped composition, such as a slo-mo video as Photos plays it, into an
+    /// ordinary video at its own speed: the slow part is slowed for good.
+    ///
+    /// - Parameters:
+    ///   - composition: what Photos returns for the video's current version.
+    ///   - audioMix: the mix Photos returned with it, if any.
+    ///   - original: the recorded file, for its metadata (date, camera, place).
+    ///   - inputBytes: what the copy replaces, for the 10% rule.
+    public func compress(
+        rendering composition: AVAsset,
+        audioMix: AVAudioMix? = nil,
+        original: URL?,
+        inputBytes: Int64,
+        settings: CompressionSettings,
+        into directory: URL,
+        progress: @escaping @Sendable (Double) -> Void = { _ in }
+    ) async throws -> CompressionOutcome {
+        var rendered = settings
+        rendered.video.maxFrameRate = min(settings.video.maxFrameRate ?? Self.renderedFrameRateCap, Self.renderedFrameRateCap)
+        var metadata: [AVMetadataItem] = []
+        var captureRate = 240.0
+        if let original {
+            let recorded = AVURLAsset(url: original)
+            metadata = try await recorded.load(.metadata)
+            if let rate = try await recorded.loadTracks(withMediaType: .video).first?.load(.nominalFrameRate), rate > 0 { captureRate = Double(rate) }
+        }
+        return try await transcode(
+            composition, inputBytes: inputBytes, metadata: metadata, audioMix: audioMix, rendersAudio: true, sourceFrameRate: captureRate, settings: rendered,
+            name: original?.deletingPathExtension().lastPathComponent ?? "video", into: directory, timeRange: nil, progress: progress
+        )
+    }
+
+    private func transcode(
+        _ asset: AVAsset,
+        inputBytes: Int64,
+        metadata: [AVMetadataItem],
+        audioMix: AVAudioMix?,
+        rendersAudio: Bool = false,
+        sourceFrameRate: Double? = nil,
+        settings: CompressionSettings,
+        name: String,
+        into directory: URL,
+        timeRange: CMTimeRange?,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> CompressionOutcome {
+        let plan = try await plan(for: asset, settings: settings.video, inputBytes: inputBytes, timeRange: timeRange, sourceFrameRate: sourceFrameRate)
 
         // Don't spend minutes encoding something that can't win.
         if timeRange == nil, !isWorthKeeping(input: inputBytes, output: plan.estimatedBytes) {
@@ -78,10 +137,11 @@ public struct VideoCompressor: Sendable {
         // output and removes it asynchronously after a cancel, so the whole folder goes on failure.
         let work = directory.appendingPathComponent("encode-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
-        let output = work.appendingPathComponent(input.deletingPathExtension().lastPathComponent).appendingPathExtension("mov")
+        let output = work.appendingPathComponent(name).appendingPathExtension("mov")
         do {
             let session = try await TranscodeSession(
-                asset: asset, output: output, plan: plan, keepLocation: settings.keepLocation,
+                asset: asset, metadata: settings.keepLocation ? metadata : metadata.filter(MetadataFilter.isNotLocation),
+                audioMix: audioMix, rendersAudio: rendersAudio, output: output, plan: plan,
                 timeRange: timeRange, progress: progress
             )
             try await withTaskCancellationHandler {
@@ -160,23 +220,24 @@ private final class TranscodeSession: @unchecked Sendable {
     private var lastReported = -1.0
 
     init(
-        asset: AVURLAsset,
+        asset: AVAsset,
+        metadata: [AVMetadataItem],
+        audioMix: AVAudioMix?,
+        rendersAudio: Bool,
         output: URL,
         plan: VideoPlan,
-        keepLocation: Bool,
         timeRange: CMTimeRange?,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws {
         guard let videoTrack = try await asset.loadTracks(withMediaType: .video).first else { throw CompressionError.noVideoTrack }
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
-        let (transform, nominalRate, formats) = try await videoTrack.load(.preferredTransform, .nominalFrameRate, .formatDescriptions)
-        let metadata = try await asset.load(.metadata)
+        let (transform, formats) = try await videoTrack.load(.preferredTransform, .formatDescriptions)
         let assetDuration = try await asset.load(.duration)
 
         reader = try AVAssetReader(asset: asset)
         writer = try AVAssetWriter(outputURL: output, fileType: .mov)
         writer.shouldOptimizeForNetworkUse = true
-        writer.metadata = keepLocation ? metadata : metadata.filter { !Self.isLocation($0) }
+        writer.metadata = metadata
 
         let range = timeRange ?? CMTimeRange(start: .zero, duration: assetDuration)
         if timeRange != nil { reader.timeRange = range }
@@ -184,8 +245,7 @@ private final class TranscodeSession: @unchecked Sendable {
         duration = max(range.duration.seconds, 0.001)
         self.progress = progress
 
-        let sourceRate = Double(nominalRate)
-        minFrameInterval = plan.frameRate + 0.5 < sourceRate ? 1 / plan.frameRate : nil
+        minFrameInterval = plan.frameRate + 0.5 < plan.sourceFrameRate ? 1 / plan.frameRate : nil
 
         // Video lane.
         let pixelFormat = plan.isHDR ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
@@ -230,22 +290,42 @@ private final class TranscodeSession: @unchecked Sendable {
         writer.add(videoIn)
         var lanes = [Lane(output: videoOut, input: videoIn, isVideo: true, queue: DispatchQueue(label: "squeeze.video"))]
 
-        // Audio lanes, passed through as they are.
-        for (index, track) in audioTracks.enumerated() {
-            let hint = try await track.load(.formatDescriptions).first
-            let out = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
-            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: hint)
-            input.expectsMediaDataInRealTime = false
-            if reader.canAdd(out), writer.canAdd(input) {
-                reader.add(out)
-                writer.add(input)
-                lanes.append(Lane(output: out, input: input, isVideo: false, queue: DispatchQueue(label: "squeeze.audio.\(index)")))
+        if rendersAudio {
+            // Time-remapped audio can't be passed through: mix it down, stretched to the new
+            // timing with its pitch kept, and encode it as AAC.
+            if !audioTracks.isEmpty {
+                let mixOut = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
+                mixOut.audioMix = audioMix
+                mixOut.audioTimePitchAlgorithm = .spectral
+                let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                    AVFormatIDKey: kAudioFormatMPEG4AAC,
+                    AVSampleRateKey: 48_000,
+                    AVNumberOfChannelsKey: 2,
+                    AVEncoderBitRateKey: 160_000
+                ])
+                input.expectsMediaDataInRealTime = false
+                if reader.canAdd(mixOut), writer.canAdd(input) {
+                    reader.add(mixOut)
+                    writer.add(input)
+                    lanes.append(Lane(output: mixOut, input: input, isVideo: false, queue: DispatchQueue(label: "squeeze.audio.mix")))
+                }
+            }
+        } else {
+            // Audio lanes, passed through as they are.
+            for (index, track) in audioTracks.enumerated() {
+                let hint = try await track.load(.formatDescriptions).first
+                let out = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+                let input = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: hint)
+                input.expectsMediaDataInRealTime = false
+                if reader.canAdd(out), writer.canAdd(input) {
+                    reader.add(out)
+                    writer.add(input)
+                    lanes.append(Lane(output: out, input: input, isVideo: false, queue: DispatchQueue(label: "squeeze.audio.\(index)")))
+                }
             }
         }
         self.lanes = lanes
     }
-
-    static func isLocation(_ item: AVMetadataItem) -> Bool { MetadataFilter.isLocation(item) }
 
     var isCancelled: Bool { lock.withLock { cancelled } }
 

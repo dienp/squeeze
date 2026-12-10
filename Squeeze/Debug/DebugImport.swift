@@ -5,8 +5,8 @@ import Photos
 /// Debug builds only: adds test Live Photos to the library.
 ///
 /// Put pairs named `<name>.jpg` or `<name>.heic` plus `<name>.mov` in the app's
-/// Documents/LiveImport folder; they are added as Live Photos on the next launch and the
-/// folder is removed. The simulator can't capture Live Photos, so this is how they get there.
+/// Documents/LiveImport folder; they are added as Live Photos on the next launch, any other
+/// file is added on its own, and the folder is removed. The simulator can't capture Live Photos, so this is how they get there.
 nonisolated enum DebugImport {
     @concurrent static func run() async {
         let folder = URL.documentsDirectory.appendingPathComponent("LiveImport", isDirectory: true)
@@ -25,6 +25,22 @@ nonisolated enum DebugImport {
                 print("DebugImport: added Live Photo \(base)")
             } catch {
                 print("DebugImport: \(base) failed: \(error)")
+            }
+        }
+        // Anything else is added on its own, as a photo or video.
+        let paired = Set(videos.flatMap { video -> [String] in
+            let base = (video as NSString).deletingPathExtension
+            return names.filter { ($0 as NSString).deletingPathExtension == base }
+        })
+        for name in names where !paired.contains(name) || !names.contains(where: { $0 != name && ($0 as NSString).deletingPathExtension == (name as NSString).deletingPathExtension }) {
+            let isVideo = ["mov", "mp4"].contains((name as NSString).pathExtension.lowercased())
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    PHAssetCreationRequest.forAsset().addResource(with: isVideo ? .video : .photo, fileURL: folder.appendingPathComponent(name), options: nil)
+                }
+                print("DebugImport: added \(name)")
+            } catch {
+                print("DebugImport: \(name) failed: \(error)")
             }
         }
         try? FileManager.default.removeItem(at: folder)
