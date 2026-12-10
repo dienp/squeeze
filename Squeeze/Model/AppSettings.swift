@@ -16,6 +16,8 @@ final class AppSettings {
     var includeSlowMotion: Bool { didSet { defaults.set(includeSlowMotion, forKey: "includeSlowMotion") } }
     /// Look for a newer Squeeze on GitHub once a day.
     var checkForUpdates: Bool { didSet { defaults.set(checkForUpdates, forKey: "checkForUpdates") } }
+    /// The first-run walkthrough was finished or skipped.
+    var guideFinished: Bool { didSet { defaults.set(guideFinished, forKey: "guideFinished") } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -32,6 +34,7 @@ final class AppSettings {
         includeRAW = defaults.object(forKey: "includeRAW") as? Bool ?? true
         includeSlowMotion = defaults.object(forKey: "includeSlowMotion") as? Bool ?? true
         checkForUpdates = defaults.object(forKey: "checkForUpdates") as? Bool ?? true
+        guideFinished = defaults.bool(forKey: "guideFinished")
     }
 
     var keepLocation: Bool {

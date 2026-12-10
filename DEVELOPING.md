@@ -5,6 +5,7 @@ Squeeze is a SwiftUI app for iOS 26 and later, built with Xcode 27. Its compress
 ## Features in detail
 
 - Measures your library and shows where the space is, largest first.
+- Walks first-time users through their first squeeze in four steps, inside the real screens: pick, Compress, start, free up (`Squeeze/Views/Guide.swift`). It ends after the first batch that makes a copy, or on Skip; Settings can show it again.
 - Compresses photos to HEIC or JPEG, and videos to HEVC or H.264 on the hardware encoder. HDR stays HDR.
 - Compresses Live Photos too: the still is re-encoded and the motion is kept exactly as it is.
 - Keeps dates, places (unless you turn location off), camera details and favourites.
@@ -67,5 +68,5 @@ Squeeze/Model          library, selection and batch state
 Squeeze/Services       PhotoKit, background work, storage and saved records
 Squeeze/Views          SwiftUI screens
 scripts/               release script and sideloading source generator
-docs/                  GitHub Pages: the Add to FlareStore page, button and icon
+docs/                  GitHub Pages: the Add to FlareStore page, button, icon and README screenshots
 ```

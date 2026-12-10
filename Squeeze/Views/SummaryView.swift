@@ -18,6 +18,7 @@ struct SummaryView: View {
     @State private var askedOnce = false
 
     private var completedIDs: [String] { runner.completed.map(\.item.id) }
+    private var showGuide: Bool { !model.settings.guideFinished && !runner.removeOriginals }
 
     var body: some View {
         NavigationStack {
@@ -105,9 +106,13 @@ struct SummaryView: View {
             .background(.background.secondary, in: .rect(cornerRadius: 16))
 
             if !runner.completed.isEmpty {
-                Label("Originals go to Recently Deleted first, so you can restore them for 30 days.", systemImage: "arrow.uturn.backward.circle")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                if showGuide {
+                    GuideCard(step: .freeUp)
+                } else {
+                    Label("Originals go to Recently Deleted first, so you can restore them for 30 days.", systemImage: "arrow.uturn.backward.circle")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -249,6 +254,7 @@ struct SummaryView: View {
                 } else {
                     wide("Free Up \(Bytes.format(runner.savedBytes))", prominent: true) { Task { await freeUp() } }
                         .disabled(working)
+                        .guideHighlight(showGuide, in: Capsule().inset(by: -3))
                     wide("Not Now", prominent: false) { model.closeBatch() }
                 }
             case .emptyTrash:

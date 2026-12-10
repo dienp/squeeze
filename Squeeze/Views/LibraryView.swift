@@ -48,7 +48,8 @@ struct LibraryView: View {
                 } else {
                     LazyVGrid(columns: columns, spacing: 2) {
                         ForEach(model.visibleItems) { item in
-                            MediaCell(item: item, selected: model.selection.contains(item.id))
+                            MediaCell(item: item, selected: model.selection.contains(item.id),
+                                      highlighted: guideStep == .pick && item.id == model.visibleCandidates.first?.id)
                                 .onTapGesture { model.toggle(item) }
                         }
                     }
@@ -90,7 +91,15 @@ struct LibraryView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) { selectMenu }
             }
-            .safeAreaInset(edge: .bottom) { selectionBar }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 10) {
+                    if let guideStep {
+                        GuideCard(step: guideStep).padding(.horizontal)
+                    }
+                    selectionBar
+                }
+                .animation(.smooth, value: guideStep)
+            }
             .refreshable { model.reload() }
             .sheet(isPresented: $showCompress, onDismiss: startPending) {
                 CompressSheet(items: model.selectedItems, defaults: model.settings.compression, removeOriginals: model.settings.removeOriginals) { settings, remove in
@@ -100,6 +109,12 @@ struct LibraryView: View {
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
         }
+    }
+
+    /// The walkthrough step this screen shows, if the walkthrough is still running.
+    private var guideStep: GuideStep? {
+        guard !model.settings.guideFinished, !model.candidates.isEmpty else { return nil }
+        return model.selection.isEmpty ? .pick : .compress
     }
 
     private func startPending() {
@@ -183,6 +198,7 @@ struct LibraryView: View {
             .buttonStyle(.glassProminent)
             .controlSize(.large)
             .disabled(model.selection.isEmpty)
+            .guideHighlight(guideStep == .compress, in: Capsule().inset(by: -3))
         }
         .padding(.leading, 20)
         .padding(.trailing, 12)
@@ -257,6 +273,7 @@ private struct LimitedAccessCard: View {
 private struct MediaCell: View {
     let item: MediaItem
     let selected: Bool
+    var highlighted = false
 
     var body: some View {
         Color.clear
@@ -271,6 +288,7 @@ private struct MediaCell: View {
                     Rectangle().strokeBorder(Color.accentColor, lineWidth: 3)
                 }
             }
+            .guideHighlight(highlighted && !selected, in: Rectangle())
             .opacity(item.unsupported == nil ? 1 : 0.55)
             .contentShape(.rect)
             .accessibilityElement(children: .ignore)

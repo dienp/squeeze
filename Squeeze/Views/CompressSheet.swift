@@ -62,6 +62,14 @@ struct CompressSheet: View {
         let saved = before - after
         NavigationStack {
             Form {
+                if !model.settings.guideFinished {
+                    Section {
+                        GuideCard(step: .start)
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                }
+
                 Section {
                     hero(before: before, after: after, saved: saved)
                 }
@@ -265,6 +273,7 @@ struct CompressSheet: View {
                     Text(removeOriginals ? "Compress & Remove" : "Compress").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
+                .guideHighlight(!model.settings.guideFinished, in: Capsule().inset(by: -3))
             }
             .controlSize(.large)
         }

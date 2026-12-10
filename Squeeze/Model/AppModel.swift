@@ -299,6 +299,8 @@ final class AppModel {
     }
 
     func closeBatch() {
+        // The walkthrough ends once a batch made at least one copy.
+        if batch?.completed.isEmpty == false { settings.guideFinished = true }
         batch = nil
         reload()
     }

@@ -21,6 +21,12 @@
 
 <p align="center"><sub>Open this page on your iPhone and tap the button. On a computer, the button shows a code to scan with your phone.</sub></p>
 
+<p align="center">
+  <img src="docs/screenshots/library.png" width="250" alt="Library: your biggest photos and videos first, and how much space you could free up">
+  <img src="docs/screenshots/compare.png" width="250" alt="Preview: the original and the smaller copy side by side. This photo went from 7.7 MB to 612 KB">
+  <img src="docs/screenshots/progress.png" width="250" alt="Compressing: progress for each photo and video. You can lock your iPhone while it works">
+</p>
+
 ---
 
 ### Why you'll like it
@@ -36,6 +42,27 @@
 🛟 **Your originals are safe.** Nothing is deleted until you say so. Even then, it waits in Recently Deleted for 30 days.
 
 🔒 **Private.** Everything happens on your iPhone. Nothing is uploaded, and there are no accounts or ads.
+
+### How it works
+
+The first time you open Squeeze, it walks you through it, one step at a time.
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/screenshots/step-1.png" alt="Step 1: pick a photo or video"></td>
+    <td align="center" width="25%"><img src="docs/screenshots/step-2.png" alt="Step 2: tap Compress"></td>
+    <td align="center" width="25%"><img src="docs/screenshots/step-3.png" alt="Step 3: choose quality, then start"></td>
+    <td align="center" width="25%"><img src="docs/screenshots/step-4.png" alt="Step 4: done, now get the space back"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>1. Pick</b><br><sub>Tap a big photo or video.</sub></td>
+    <td align="center"><b>2. Compress</b><br><sub>See how much smaller it gets.</sub></td>
+    <td align="center"><b>3. Start</b><br><sub>Balanced is a great start.</sub></td>
+    <td align="center"><b>4. Free up</b><br><sub>Remove the originals when you're happy.</sub></td>
+  </tr>
+</table>
+
+You can see the walkthrough again any time in Settings.
 
 ### How to install
 

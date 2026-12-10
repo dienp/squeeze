@@ -73,6 +73,11 @@ struct SettingsView: View {
                         LabeledContent("Privacy", value: String(localized: "On this iPhone"))
                     }
                     NavigationLink("Help & FAQ") { HelpPage() }
+                    Button("Show Walkthrough Again") {
+                        model.settings.guideFinished = false
+                        model.selection = []
+                        dismiss()
+                    }
                 }
             }
             .navigationTitle("Settings")
