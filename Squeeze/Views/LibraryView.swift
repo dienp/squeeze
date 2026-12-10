@@ -7,6 +7,7 @@ struct LibraryView: View {
     @Environment(AppModel.self) private var model
     @State private var showCompress = false
     @State private var showSettings = false
+    @Environment(Updates.self) private var updates
     @State private var pendingStart: (CompressionSettings, Bool)?
 
     @State private var gridWidth: CGFloat = 0
@@ -75,7 +76,17 @@ struct LibraryView: View {
             .navigationTitle("Library")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Settings", systemImage: "gearshape") { showSettings = true }
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .overlay(alignment: .topTrailing) {
+                                if updates.available != nil {
+                                    Circle().fill(.tint).frame(width: 8, height: 8).offset(x: 3, y: -3)
+                                }
+                            }
+                    }
+                    .accessibilityLabel(updates.available != nil ? Text("Settings, update available") : Text("Settings"))
                 }
                 ToolbarItem(placement: .topBarTrailing) { selectMenu }
             }

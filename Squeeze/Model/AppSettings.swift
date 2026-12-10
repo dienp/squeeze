@@ -14,6 +14,8 @@ final class AppSettings {
     var includeRAW: Bool { didSet { defaults.set(includeRAW, forKey: "includeRAW") } }
     /// Offer slo-mo videos; their copies play the slow part as it is now.
     var includeSlowMotion: Bool { didSet { defaults.set(includeSlowMotion, forKey: "includeSlowMotion") } }
+    /// Look for a newer Squeeze on GitHub once a day.
+    var checkForUpdates: Bool { didSet { defaults.set(checkForUpdates, forKey: "checkForUpdates") } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -29,6 +31,7 @@ final class AppSettings {
         useMobileData = defaults.object(forKey: "useMobileData") as? Bool ?? false
         includeRAW = defaults.object(forKey: "includeRAW") as? Bool ?? true
         includeSlowMotion = defaults.object(forKey: "includeSlowMotion") as? Bool ?? true
+        checkForUpdates = defaults.object(forKey: "checkForUpdates") as? Bool ?? true
     }
 
     var keepLocation: Bool {

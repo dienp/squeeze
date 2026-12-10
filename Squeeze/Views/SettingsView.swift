@@ -3,7 +3,10 @@ import SqueezeKit
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(Updates.self) private var updates
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var missingApp: String?
     @State private var freeUpDone = false
     @State private var errorText: String?
 
@@ -48,6 +51,8 @@ struct SettingsView: View {
                     Text("Cinematic and spatial videos, and Loop or Bounce effects, are always skipped.")
                 }
 
+                if updates.sourceURL != nil { updatesSection(checkAutomatically: $settings.checkForUpdates) }
+
                 Section("Privacy & help") {
                     Button {
                         UIApplication.openSettings()
@@ -59,7 +64,8 @@ struct SettingsView: View {
                         InfoPage(title: "Privacy", paragraphs: [
                             "Squeeze works entirely on this iPhone. Photos and videos are never uploaded, and Squeeze has no account, analytics or ads.",
                             "Squeeze reads your library to measure file sizes and make copies. Copies are added to Photos. Originals are only removed when you choose to, and iOS asks you first.",
-                            "With Keep location off, copies are made without the place they were taken."
+                            "With Keep location off, copies are made without the place they were taken.",
+                            "With Check automatically on, Squeeze reads the list of versions on its GitHub page about once a day. Nothing about you or your library is sent."
                         ])
                     } label: {
                         LabeledContent("Privacy", value: String(localized: "On this iPhone"))
@@ -127,6 +133,70 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 4)
+    }
+
+    @ViewBuilder private func updatesSection(checkAutomatically: Binding<Bool>) -> some View {
+        Section {
+            LabeledContent("Version", value: "\(updates.currentVersion) (\(updates.currentBuild))")
+            if let update = updates.available {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Squeeze \(update.version) is available").font(.headline)
+                    if !update.notes.isEmpty {
+                        Text(update.notes).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                Menu {
+                    ForEach(Sideloader.allCases) { app in
+                        Button("Update in \(app.name)") { open(app.install(update.downloadURL), in: app) }
+                    }
+                    Button("Download the App File") { openURL(update.downloadURL) }
+                } label: {
+                    Text("Update…")
+                }
+            } else {
+                Button {
+                    Task { await updates.check() }
+                } label: {
+                    HStack {
+                        Text("Check for Updates")
+                        Spacer()
+                        switch updates.state {
+                        case .checking: ProgressView()
+                        case .upToDate: Text("Up to date").foregroundStyle(Color(.secondaryLabel))
+                        case .failed: Text("Couldn't check").foregroundStyle(Color(.secondaryLabel))
+                        case .idle, .available: EmptyView()
+                        }
+                    }
+                }
+                .disabled(updates.state == .checking)
+            }
+            toggle("Check automatically", detail: "About once a day, from GitHub", isOn: checkAutomatically)
+            if let source = updates.sourceURL {
+                Menu {
+                    ForEach(Sideloader.allCases) { app in
+                        Button("Add to \(app.name)") { open(app.addSource(source), in: app) }
+                    }
+                    Button("Copy Source Link") { UIPasteboard.general.url = source }
+                } label: {
+                    Text("Add Squeeze Source…")
+                }
+            }
+        } header: {
+            Text("Updates")
+        } footer: {
+            Text("Your sideloading app signs and installs each new version. Add the Squeeze source to it to see updates there too.")
+        }
+        .alert("\(missingApp ?? "") Isn't Installed", isPresented: Binding(get: { missingApp != nil }, set: { if !$0 { missingApp = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Choose the sideloading app you use, or download the app file and open it there.")
+        }
+    }
+
+    private func open(_ url: URL, in app: Sideloader) {
+        openURL(url) { accepted in
+            if !accepted { missingApp = app.name }
+        }
     }
 
     private func toggle(_ title: LocalizedStringResource, detail: LocalizedStringResource, isOn: Binding<Bool>) -> some View {

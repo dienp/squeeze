@@ -29,6 +29,24 @@ The presets keep each item's resolution and frame rate; only Max Savings scales 
 - iOS 26 or later, iPhone
 - Xcode 27 to build
 
+## Install and update
+
+Squeeze is installed with a sideloading app such as SideStore or AltStore, which signs it with your own Apple ID.
+
+1. Download `Squeeze.ipa` from the [latest release](https://github.com/dienp/squeeze/releases/latest) and open it in your sideloading app.
+2. To get updates there, add this source to the sideloading app:
+   `https://github.com/dienp/squeeze/releases/latest/download/source.json`
+
+Squeeze also checks that source about once a day (Settings › Updates, can be turned off) and shows a dot on the Settings button when a new version is out. Choosing Update hands the new version to SideStore or AltStore, which signs and installs it.
+
+### Releasing
+
+```bash
+scripts/release.sh 1.1.0 --notes "What changed"
+```
+
+The script builds an unsigned Release IPA, then creates the `v1.1.0` GitHub release with `Squeeze.ipa` and an updated `source.json`; earlier versions carry over from the previous source. Run it from a clean, pushed `main`. Add `--dry-run` to build both files into `build/release` without publishing. Debug builds can be pointed at a test source with `-SqueezeUpdateSource <url>`.
+
 ## Building
 
 Open `Squeeze.xcodeproj`, choose your team under Signing & Capabilities, and run.
@@ -55,4 +73,5 @@ Squeeze/App            app entry and theme
 Squeeze/Model          library, selection and batch state
 Squeeze/Services       PhotoKit, background work, storage and saved records
 Squeeze/Views          SwiftUI screens
+scripts/               release script and sideloading source generator
 ```
